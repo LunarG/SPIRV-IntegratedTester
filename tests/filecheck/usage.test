@@ -1,0 +1,8 @@
+# RUN: not %check 2>&1 | %check %s
+# RUN: not %check --spvasm x %s 2>&1 | %check %s
+
+# This test asserts that FileCheck prints the usage text when the command line
+# has no check file. It also asserts the same result for an unknown option.
+# The --spvasm option of the old test runner is such an option.
+
+# CHECK: usage: FileCheck [--input-file <input-file>] <check-file>

@@ -50,6 +50,37 @@ set(EFFCEE_BUILD_SAMPLES OFF CACHE INTERNAL "Disable effcee samples")
 FetchContent_MakeAvailable(abseil re2 effcee)
 
 # ---------------------------------------------------------------------------
+# lit (required). lit is the LLVM test runner. LLVM publishes lit to PyPI as
+# a Python package with no dependencies. This block gets that source release,
+# so the build does not need the full llvm-project.
+# ---------------------------------------------------------------------------
+set(LIT_VERSION "23.1.3")
+set(LIT_SHA256 "a3d02402ddbc5ecd4df89fac6e64008e0fe6e4c7bafbb8fdb5dab5c50e1396ec")
+FetchContent_Declare(
+    lit
+    URL "https://files.pythonhosted.org/packages/source/l/lit/lit-${LIT_VERSION}.tar.gz"
+    URL_HASH SHA256=${LIT_SHA256}
+)
+FetchContent_MakeAvailable(lit)
+set(LIT_PY "${lit_SOURCE_DIR}/lit.py")
+message(STATUS "Using FetchContent lit: ${LIT_PY}")
+
+# lit needs the Python psutil module only for a time limit on each test
+# (lit --timeout). The tests do not use a time limit by default, so psutil is
+# optional. This check only reports if psutil is available.
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} -c "import psutil"
+    RESULT_VARIABLE PSUTIL_RESULT
+    OUTPUT_QUIET ERROR_QUIET
+)
+if(PSUTIL_RESULT EQUAL 0)
+    message(STATUS "Found psutil: lit --timeout is available")
+else()
+    message(STATUS "psutil not found: lit --timeout is not available. "
+                   "To use it, install python3-psutil or run 'pip install psutil'.")
+endif()
+
+# ---------------------------------------------------------------------------
 # Slang
 #
 # Resolution priority:
@@ -171,9 +202,17 @@ elseif(SPIRV_TESTER_FETCH_SPIRV_TOOLS)
     # Populate headers first so SPIRV-Tools finds them during its configure.
     FetchContent_MakeAvailable(spirv-headers spirv-tools)
 
-    set(SPIRV_DIS_EXE "$<TARGET_FILE:spirv-dis>")
-    set(SPIRV_OPT_EXE "$<TARGET_FILE:spirv-opt>")
-    set(SPIRV_VAL_EXE "$<TARGET_FILE:spirv-val>")
+    # The tools go to bin/ in the build folder for each configuration. A
+    # generator expression in RUNTIME_OUTPUT_DIRECTORY stops a multi-config
+    # generator from adding a Debug/ or Release/ folder. Thus each tool has one
+    # path, and the lit site configuration can name it.
+    foreach(_tool spirv-dis spirv-opt spirv-val)
+        set_target_properties(${_tool} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/bin>")
+    endforeach()
+    set(SPIRV_DIS_EXE "${CMAKE_BINARY_DIR}/bin/spirv-dis${CMAKE_EXECUTABLE_SUFFIX}")
+    set(SPIRV_OPT_EXE "${CMAKE_BINARY_DIR}/bin/spirv-opt${CMAKE_EXECUTABLE_SUFFIX}")
+    set(SPIRV_VAL_EXE "${CMAKE_BINARY_DIR}/bin/spirv-val${CMAKE_EXECUTABLE_SUFFIX}")
     message(STATUS "Using FetchContent SPIRV-Tools ${SPIRV_TOOLS_TAG}")
 
 else()
@@ -343,15 +382,48 @@ endif()
 # ---------------------------------------------------------------------------
 add_subdirectory(FileCheck)
 
+# FileCheck goes to bin/ for each configuration, as the in-tree SPIRV-Tools
+# tools do.
+set_target_properties(FileCheck PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/bin>")
+set(FILECHECK_EXE "${CMAKE_BINARY_DIR}/bin/FileCheck${CMAKE_EXECUTABLE_SUFFIX}")
+
 # ---------------------------------------------------------------------------
-# Generate sit.cfg.json into the build directory.
-# FileCheck executable is in the build tree after add_subdirectory(FileCheck).
+# Generate the lit site configuration into the build directory.
+# Each tool path is the same for all configurations, so configure_file is
+# sufficient. With a multi-config generator, the configuration that was built
+# last supplies the tools. Use one build folder for each configuration.
 # ---------------------------------------------------------------------------
-set(FILECHECK_EXE "${CMAKE_BINARY_DIR}/FileCheck/FileCheck")
-# Two steps: configure_file handles @VAR@ substitutions at configure time,
-# file(GENERATE) resolves $<TARGET_FILE:...> expressions at build time.
-configure_file(sit.cfg.json.in sit.cfg.json.intermediate @ONLY)
-file(GENERATE
-    OUTPUT "${CMAKE_BINARY_DIR}/sit.cfg.json"
-    INPUT  "${CMAKE_BINARY_DIR}/sit.cfg.json.intermediate"
+configure_file(tests/lit.site.cfg.py.in tests/lit.site.cfg.py @ONLY)
+
+# bin/lit runs the fetched lit with this build's site configuration, also when
+# you name a test by its path in the source tree.
+configure_file(tests/lit.in "${CMAKE_BINARY_DIR}/bin/lit" @ONLY
+    FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+                     GROUP_READ GROUP_EXECUTE
+                     WORLD_READ WORLD_EXECUTE
 )
+
+# ---------------------------------------------------------------------------
+# The check-all target builds the tools and runs the suite. ctest runs the same
+# command as one test. abseil has a target named check, so this target has the
+# LLVM name check-all. SPIRV_TESTER_LIT_ARGS has the same default as
+# LLVM_LIT_ARGS in LLVM.
+# ---------------------------------------------------------------------------
+set(SPIRV_TESTER_LIT_ARGS "-sv" CACHE STRING
+    "Arguments that the check-all target and ctest give to lit, divided by spaces")
+separate_arguments(_lit_args NATIVE_COMMAND "${SPIRV_TESTER_LIT_ARGS}")
+set(_lit_command
+    "${Python3_EXECUTABLE}" "${CMAKE_BINARY_DIR}/bin/lit" ${_lit_args}
+    "${CMAKE_BINARY_DIR}/tests")
+
+add_custom_target(check-all
+    COMMAND ${_lit_command}
+    USES_TERMINAL
+    COMMENT "Running the lit tests")
+add_dependencies(check-all FileCheck)
+if(TARGET spirv-dis)
+    add_dependencies(check-all spirv-dis spirv-opt spirv-val)
+endif()
+
+add_test(NAME lit COMMAND ${_lit_command})

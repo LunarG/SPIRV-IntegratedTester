@@ -31,35 +31,48 @@ static bool read_file(const std::string& path, std::string& contents) {
     return true;
 }
 
+static void print_usage() {
+    std::cerr << "usage: FileCheck [--input-file <input-file>] <check-file>\n"
+                 "FileCheck reads the input from stdin if --input-file is not given.\n";
+}
+
 int main(int argc, char* argv[]) {
-    std::string spvasm_path;
-    std::string source_path;
+    std::string input_path;
+    std::string check_path;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
-        if (arg == "--spvasm" && i + 1 < argc) {
-            spvasm_path = argv[++i];
-        } else if (arg == "--source" && i + 1 < argc) {
-            source_path = argv[++i];
+        if (arg == "--input-file" && i + 1 < argc) {
+            input_path = argv[++i];
+        } else if (!arg.empty() && arg[0] != '-' && check_path.empty()) {
+            check_path = arg;
         } else {
             std::cerr << "error: unknown argument '" << arg << "'\n";
+            print_usage();
             return 1;
         }
     }
 
-    if (spvasm_path.empty() || source_path.empty()) {
-        std::cerr << "usage: FileCheck --spvasm <input.spvasm> --source <source.slang>\n";
+    if (check_path.empty()) {
+        print_usage();
         return 1;
     }
 
-    std::string spvasm_contents;
-    std::string source_contents;
+    std::string input_contents;
+    std::string check_contents;
 
-    if (!read_file(spvasm_path, spvasm_contents)) return 1;
-    if (!read_file(source_path, source_contents)) return 1;
+    if (input_path.empty()) {
+        std::ostringstream ss;
+        ss << std::cin.rdbuf();
+        input_contents = ss.str();
+    } else if (!read_file(input_path, input_contents)) {
+        return 1;
+    }
+    if (!read_file(check_path, check_contents)) return 1;
 
-    auto result = effcee::Match(spvasm_contents, source_contents,
-                                effcee::Options().SetChecksName(source_path).SetInputName(spvasm_path));
+    const std::string input_name = input_path.empty() ? "<stdin>" : input_path;
+    auto result = effcee::Match(input_contents, check_contents,
+                                effcee::Options().SetChecksName(check_path).SetInputName(input_name));
 
     if (result) {
         return 0;
@@ -67,7 +80,7 @@ int main(int argc, char* argv[]) {
 
     switch (result.status()) {
         case effcee::Result::Status::NoRules:
-            std::cerr << "error: no CHECK rules found in '" << source_path << "'\n";
+            std::cerr << "error: no CHECK rules found in '" << check_path << "'\n";
             break;
         case effcee::Result::Status::Fail:
             std::cerr << result.message() << "\n";

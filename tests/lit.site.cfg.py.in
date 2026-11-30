@@ -1,0 +1,33 @@
+# Copyright (c) 2026 LunarG, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# CMake generates lit.site.cfg.py from this file. The generated file holds the
+# values of one build: the tool paths and the build folder. It then loads the
+# suite configuration, tests/lit.cfg.py, from the source tree.
+
+# An empty path means that CMake did not find that tool.
+config.sit_tools = {
+    "%slangc":    r"@SLANG_EXE@",
+    "%glslang":   r"@GLSLANG_EXE@",
+    "%dxc":       r"@DXC_EXE@",
+    "%spirv_dis": r"@SPIRV_DIS_EXE@",
+    "%spirv_opt": r"@SPIRV_OPT_EXE@",
+    "%spirv_val": r"@SPIRV_VAL_EXE@",
+    "%check":     r"@FILECHECK_EXE@",
+}
+
+# lit writes the temporary files of each test (%t) into this folder.
+config.test_exec_root = r"@CMAKE_BINARY_DIR@/tests"
+
+lit_config.load_config(config, r"@CMAKE_SOURCE_DIR@/tests/lit.cfg.py")
