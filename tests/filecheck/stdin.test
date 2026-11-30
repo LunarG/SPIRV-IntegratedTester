@@ -1,0 +1,6 @@
+# RUN: echo "hello world" | %check %s
+
+# This test asserts that FileCheck reads the input from stdin when the command
+# line has no --input-file option.
+
+# CHECK: hello world

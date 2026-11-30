@@ -1,0 +1,6 @@
+# RUN: echo "hello world" | not %check %S/Inputs/no_rules.txt 2>&1 | %check %s
+
+# This test asserts that FileCheck fails when the check file has no
+# directives.
+
+# CHECK: error: no CHECK rules found in '{{.*}}no_rules.txt'

@@ -1,0 +1,39 @@
+#!@Python3_EXECUTABLE@
+# Copyright (c) 2026 LunarG, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# CMake generates bin/lit in the build folder from this file. bin/lit runs the
+# lit that CMake fetched. It is the same design as llvm-lit in llvm-project.
+#
+# If you name a test by its path in the source tree, lit finds tests/lit.cfg.py
+# and not the site configuration of the build. The config_map below tells lit
+# to load the site configuration of this build instead.
+
+import os
+import sys
+
+sys.path.insert(0, r"@lit_SOURCE_DIR@")
+
+import lit.util
+
+# lit compares the keys with the paths that it finds, so a key must have the
+# same form. lit.util.abs_path_preserve_drive gives that form.
+config_map = {
+    os.path.normcase(lit.util.abs_path_preserve_drive(r"@CMAKE_SOURCE_DIR@/tests/lit.cfg.py")):
+        os.path.normpath(r"@CMAKE_BINARY_DIR@/tests/lit.site.cfg.py"),
+}
+
+if __name__ == "__main__":
+    from lit.main import main
+    main({"config_map": config_map})

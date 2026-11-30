@@ -1,0 +1,2 @@
+# The input of mismatch.test does not contain this string.
+# CHECK: goodbye

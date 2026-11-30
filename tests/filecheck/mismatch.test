@@ -1,0 +1,7 @@
+# RUN: echo "hello world" | not %check %S/Inputs/goodbye.txt 2>&1 | %check %s
+
+# This test asserts that FileCheck fails when a directive does not match. The
+# message names the directive, and it names the input as <stdin>.
+
+# CHECK: goodbye.txt:{{[0-9]+}}:{{[0-9]+}}: error: expected string not found in input
+# CHECK: <stdin>:1:1: note: scanning from here

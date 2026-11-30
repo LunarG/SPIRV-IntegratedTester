@@ -1,0 +1,7 @@
+# RUN: echo "hello world" > %t
+# RUN: %check --input-file %t %s
+
+# This test asserts that FileCheck reads the input from the file that the
+# --input-file option names.
+
+# CHECK: hello world
